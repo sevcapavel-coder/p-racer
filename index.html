@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>P-Racer Battle: Pan P.</title>
+    <style>
+        body { margin: 0; background: #222; overflow: hidden; font-family: sans-serif; touch-action: none; }
+        canvas { display: block; background: #333; }
+        .ui { position: absolute; top: 10px; width: 100%; text-align: center; color: gold; pointer-events: none; }
+        
+        /* Mobilní ovládání */
+        .controls { position: absolute; bottom: 20px; left: 20px; display: grid; grid-template-columns: repeat(3, 70px); gap: 10px; }
+        .btn { width: 70px; height: 70px; background: rgba(255,255,255,0.2); border: 2px solid gold; border-radius: 10px; 
+               display: flex; align-items: center; justify-content: center; color: white; font-size: 24px; pointer-events: auto; }
+        .shoot-btn { position: absolute; bottom: 40px; right: 20px; width: 90px; height: 90px; background: red; border-radius: 50%; 
+                     display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; pointer-events: auto; }
+        
+        /* Nahrávání fotky */
+        #photo-input { position: absolute; top: 50px; left: 10px; pointer-events: auto; background: white; padding: 5px; border-radius: 5px; }
+    </style>
+</head>
+<body>
+
+    <div class="ui">
+        <h2>P-Racer: Multi-Battle</h2>
+        <div id="status">Připojování...</div>
+    </div>
+
+    <input type="file" id="photo-input" accept="image/*">
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="controls">
+        <div></div><div class="btn" id="up">↑</div><div></div>
+        <div class="btn" id="left">←</div><div class="btn" id="down">↓</div><div class="btn" id="right">→</div>
+    </div>
+    <div class="shoot-btn" id="shoot">PALBA!</div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, set, onValue, onDisconnect, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        // === SEM VLOŽTE VAŠE ÚDAJE Z FIREBASE ===
+        const firebaseConfig = {
+            apiKey: "DOPLŇTE",
+            databaseURL: "DOPLŇTE",
+            projectId: "DOPLŇTE",
+            appId: "DOPLŇTE"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+        const myId = "P_" + Math.floor(Math.random() * 999);
+        const myRef = ref(db, 'players/' + myId);
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        let players = {};
+        let myPos = { x: canvas.width/2, y: canvas.height-150, photo: null };
+        let driverImg = null;
+
+        // Nahrávání fotky
+        document.getElementById('photo-input').onchange = (e) => {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                driverImg = new Image();
+                driverImg.src = event.target.result;
+            };
+            reader.readAsDataURL(e.target.files[0]);
+        };
+
+        // Firebase synchronizace
+        set(myRef, myPos);
+        onDisconnect(myRef).remove();
+        onValue(ref(db, 'players'), (snap) => {
+            players = snap.val() || {};
+            document.getElementById('status').innerText = "Hráčů online: " + Object.keys(players).length;
+            draw();
+        });
+
+        // Ovládání
+        const move = (dx, dy) => {
+            myPos.x += dx; myPos.y += dy;
+            update(myRef, myPos);
+        };
+
+        const setupBtn = (id, dx, dy) => {
+            const b = document.getElementById(id);
+            let timer;
+            b.ontouchstart = (e) => { e.preventDefault(); timer = setInterval(() => move(dx, dy), 50); };
+            b.ontouchend = () => clearInterval(timer);
+            b.onmousedown = () => move(dx, dy); // Pro PC
+        };
+
+        setupBtn('up', 0, -10); setupBtn('down', 0, 10);
+        setupBtn('left', -10, 0); setupBtn('right', 10, 0);
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            for (let id in players) {
+                let p = players[id];
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                
+                // Kreslení autíčka/fotky
+                ctx.beginPath();
+                ctx.arc(0, 0, 30, 0, Math.PI*2);
+                ctx.strokeStyle = id === myId ? "gold" : "red";
+                ctx.lineWidth = 5;
+                ctx.stroke();
+                ctx.clip();
+
+                if (id === myId && driverImg) {
+                    ctx.drawImage(driverImg, -30, -30, 60, 60);
+                } else {
+                    ctx.fillStyle = "#555";
+                    ctx.fillRect(-30, -30, 60, 60);
+                }
+                ctx.restore();
+            }
+        }
+    </script>
+</body>
+</html>
